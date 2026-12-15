@@ -220,8 +220,8 @@ table.t th { font-family: 'Space Mono', monospace; font-size: 10px; letter-spaci
 <div id="auth-screen">
   <div class="auth-card">
     <div class="auth-logo">Systems Sprint</div>
-    <div class="auth-sub">The December Systems Sprint</div>
-    <span class="auth-badge">December 2026</span>
+    <div class="auth-sub">The Systems Sprint</div>
+    <span class="auth-badge">January 2027</span>
     <form id="login-form" novalidate>
       <label class="auth-label" for="auth-email">EMAIL</label>
       <input class="auth-input" id="auth-email" type="email" autocomplete="email" placeholder="you@yourstudio.com" required />
@@ -317,10 +317,10 @@ table.t th { font-family: 'Space Mono', monospace; font-size: 10px; letter-spaci
     <!-- RANKS -->
     <section class="page" id="page-ranks">
       <div class="page-title">Leaderboard</div>
-      <div class="page-sub">December 2026. Builds, posts, and Zooms all count.</div>
+      <div class="page-sub">January 1 to 14, 2027. Builds, posts, and Zooms all count.</div>
       <div class="card">
         <div class="small muted" style="display:grid;grid-template-columns:1fr 1fr;gap:4px 16px;margin-bottom:6px;">
-          <span>Weekly build proof <b>+10</b></span><span>All 4 builds <b>+25 & badge</b></span>
+          <span>Each build proof <b>+10</b></span><span>All 4 builds <b>+25 & badge</b></span>
           <span>Attend a Zoom <b>+5</b></span><span>RSVP to a Zoom <b>+2</b></span>
           <span>Feed post <b>+1</b> (2/week)</span>
         </div>
@@ -413,13 +413,14 @@ const APP_URL = "https://theaccountabilityco.com/sprint/app/";
 // Times ET. Keep in sync with functions/points.js and firestore.rules.
 const GRACE_MS = 12 * 3600e3;
 const WEEKS = [
-  { n: 1, start: 1796101200000, end: 1796706000000, dates: "Dec 1 to 7", due: "Mon, Dec 7", theme: "Map It, Then Automate It", pairs: "" },
-  { n: 2, start: 1796706000000, end: 1797310800000, dates: "Dec 8 to 14", due: "Mon, Dec 14", theme: "Intake on Autopilot", pairs: "WAC" },
-  { n: 3, start: 1797310800000, end: 1797915600000, dates: "Dec 15 to 21", due: "Mon, Dec 21", theme: "Content That Moves Itself", pairs: "SMAC" },
-  { n: 4, start: 1797915600000, end: 1798520400000, dates: "Dec 22 to 28", due: "Mon, Dec 28", theme: "Admin, Money, and Follow-Ups", pairs: "AAC" },
+  { n: 1, week: 1, start: 1798779600000, end: 1799384400000, dates: "Jan 1 to 7", due: "Thu, Jan 7", theme: "Map It, Then Automate It", pairs: "" },
+  { n: 2, week: 1, start: 1798779600000, end: 1799384400000, dates: "Jan 1 to 7", due: "Thu, Jan 7", theme: "Intake on Autopilot", pairs: "WAC" },
+  { n: 3, week: 2, start: 1799384400000, end: 1799989200000, dates: "Jan 8 to 14", due: "Thu, Jan 14", theme: "Content That Moves Itself", pairs: "SMAC" },
+  { n: 4, week: 2, start: 1799384400000, end: 1799989200000, dates: "Jan 8 to 14", due: "Thu, Jan 14", theme: "Admin, Money, and Follow-Ups", pairs: "AAC" },
 ];
-const SHOWCASE_START = 1798520400000;
-const SPRINT_END = 1798779600000; // Jan 1, 12:00 AM ET
+// January 2027: 2 weeks, 2 builds per week. Builds 1-2 share Week 1, builds 3-4 share Week 2.
+const SHOWCASE_START = 1799989200000; // Jan 15, 12:00 AM ET
+const SPRINT_END = 1800248400000; // Jan 18, 12:00 AM ET
 const MAX_POSTS_PER_WEEK = 2;
 const PAGE_SIZE = 25;
 
@@ -442,7 +443,7 @@ let mySubs = {};       // week -> data
 let leaderboard = [];
 let currentPage = "dashboard";
 
-// Admin-only date preview: ?asOf=2026-12-03 (UI only; server rules always use real time)
+// Admin-only date preview: ?asOf=2027-01-03 (UI only; server rules always use real time)
 const _asOf = new URLSearchParams(location.search).get("asOf");
 function now() {
   if (_asOf && me && me.isAdmin) { const t = Date.parse(_asOf + "T12:00:00-05:00"); if (!isNaN(t)) return t; }
@@ -609,13 +610,13 @@ async function loadDashboard() {
   $("st-builds").textContent = `${done.length}/4`;
   const ph = phase();
   $("dash-weeks").innerHTML = WEEKS.map((w) => {
-    const isNow = ph.kind === "week" && ph.week.n === w.n;
+    const isNow = ph.kind === "week" && ph.week.week === w.week;
     const sub = mySubs[w.n];
     const label = done.includes(w.n) ? "Built ✓" : sub && sub.status === "rejected" ? "Needs fix" : isNow ? "This week" : now() > w.end + GRACE_MS ? "Missed" : w.dates;
-    return `<div class="wk ${done.includes(w.n) ? "done" : ""} ${isNow ? "now" : ""}"><b>Week ${w.n}</b><span>${esc(label)}</span></div>`;
+    return `<div class="wk ${done.includes(w.n) ? "done" : ""} ${isNow ? "now" : ""}"><b>Build ${w.n}</b><span>${esc(label)}</span></div>`;
   }).join("");
   const earned = !!me.finisher;
-  $("dash-badge").innerHTML = `<div class="badge-icon ${earned ? "earned" : ""}">SS</div><div><div style="font-weight:700;font-size:14px;">Systems Sprint 2026 badge</div><div class="small muted">${earned ? "Earned. All 4 builds shipped, +25 points." : `Ship all 4 builds to earn it and +25 points. ${4 - done.length} to go.`}</div></div>`;
+  $("dash-badge").innerHTML = `<div class="badge-icon ${earned ? "earned" : ""}">SS</div><div><div style="font-weight:700;font-size:14px;">Systems Sprint badge</div><div class="small muted">${earned ? "Earned. All 4 builds shipped, +25 points." : `Ship all 4 builds to earn it and +25 points. ${4 - done.length} to go.`}</div></div>`;
   renderBonus();
   loadZoomCard();
   loadDashLeaderboard();
@@ -633,27 +634,29 @@ function renderHero() {
   const graceWeeks = WEEKS.filter((w) => t >= w.end && t < w.end + GRACE_MS && !mySubs[w.n]);
   let html = "";
   if (ph.kind === "pre") {
-    html = `<div class="kicker">Starts December 1</div><h2>Week 1 opens in ${left(WEEKS[0].start - t)}</h2>
+    html = `<div class="kicker">Starts January 1</div><h2>Week 1 opens in ${left(WEEKS[0].start - t)}</h2>
       <p>Your one job before then: write down the 3 tasks you repeat after every shoot or every inquiry. Your first build comes from that list.</p>
       <button class="btn" data-nav="guides">Read the Week 1 guide</button>`;
   } else if (ph.kind === "week") {
-    const w = ph.week, sub = mySubs[w.n];
-    html = `<div class="kicker">Week ${w.n} · ${esc(w.dates)}${w.pairs ? " · Pairs with " + w.pairs : ""}</div><h2>${esc(w.theme)}</h2>
-      ${sub ? `<p>${sub.status === "rejected" ? "Your build needs another look. Check the note on the Submit page." : `Submitted: <b>${esc(sub.title)}</b>. Nice work.`}</p>`
-            : `<p>Build one new workflow, automation, or bot this week and upload your proof.</p>`}
+    const w = ph.week, pair = WEEKS.filter((x) => x.week === w.week);
+    const items = pair.map((x) => { const s = mySubs[x.n];
+      return `<li><b>Build ${x.n}:</b> ${esc(x.theme)}${x.pairs ? " (pairs with " + x.pairs + ")" : ""} · ${s ? (s.status === "rejected" ? "needs a fix" : "submitted ✓") : "not yet"}</li>`; }).join("");
+    const next = pair.find((x) => !mySubs[x.n]) || pair[0];
+    html = `<div class="kicker">Week ${w.week} · ${esc(w.dates)}</div><h2>Two builds this week</h2>
+      <ul style="margin:8px 0 0 18px;padding:0;">${items}</ul>
       <div class="countdown">Due ${esc(w.due)}, 11:59 PM ET · ${left(w.end - t)} left</div>
-      <div class="row"><button class="btn" data-nav="submit">${sub ? "View or edit" : "Submit Week " + w.n}</button><button class="btn outline" style="color:#f0ece0;border-color:#9C8AB8;" data-nav="guides">Week ${w.n} guide</button></div>`;
+      <div class="row"><button class="btn" data-nav="submit">${mySubs[next.n] ? "View or edit" : "Submit Build " + next.n}</button><button class="btn outline" style="color:#f0ece0;border-color:#9C8AB8;" data-nav="guides">Week ${w.week} guides</button></div>`;
   } else if (ph.kind === "showcase") {
-    html = `<div class="kicker">Showcase · Dec 29 to 31</div><h2>Share your best build</h2>
-      <p>Post your favorite build in the feed by December 31. Show what it does and what it replaced.</p>
+    html = `<div class="kicker">Showcase · Jan 15 to 17</div><h2>Share your best build</h2>
+      <p>Post your favorite build in the feed by January 17. Show what it does and what it replaced.</p>
       <button class="btn" data-nav="feed">Post in the feed</button>`;
   } else {
     html = `<div class="kicker">Sprint complete</div><h2>Thanks for building with us</h2>
-      <p>The December Systems Sprint is over. Your builds and points stay here. The next Sprint is in March, right before wedding season.</p>`;
+      <p>The January Systems Sprint is over. Your builds and points stay here. Finishers: check your email for 15% off a full challenge.</p>`;
   }
   if (graceWeeks.length) {
     const w = graceWeeks[0];
-    html += `<p style="margin-top:12px;color:#f3d38a;font-size:13px;">Last call: Week ${w.n} proof is still accepted until Tuesday at noon ET (${left(w.end + GRACE_MS - t)} left).</p>`;
+    html += `<p style="margin-top:12px;color:#f3d38a;font-size:13px;">Last call: Build ${w.n} proof is still accepted until Friday at noon ET (${left(w.end + GRACE_MS - t)} left).</p>`;
   }
   el.innerHTML = html;
 }
@@ -846,7 +849,7 @@ async function loadSubmit() {
     subWeek = open.length ? open[open.length - 1].n : ph.kind === "pre" ? 1 : 4;
     const missing = open.find((w) => !mySubs[w.n]); if (missing) subWeek = missing.n;
   }
-  $("sub-tabs").innerHTML = WEEKS.map((w) => `<button class="week-tab ${w.n === subWeek ? "active" : ""}" data-week="${w.n}">Week ${w.n}${mySubs[w.n] ? (mySubs[w.n].status === "rejected" ? " ✕" : " ✓") : ""}</button>`).join("");
+  $("sub-tabs").innerHTML = WEEKS.map((w) => `<button class="week-tab ${w.n === subWeek ? "active" : ""}" data-week="${w.n}">Build ${w.n}${mySubs[w.n] ? (mySubs[w.n].status === "rejected" ? " ✕" : " ✓") : ""}</button>`).join("");
   renderSubCard();
 }
 function statusPill(s) {
@@ -856,7 +859,7 @@ function statusPill(s) {
 function renderSubCard() {
   const w = WEEKS.find((x) => x.n === subWeek), t = now();
   const sub = mySubs[w.n], open = weekOpen(w, t);
-  const head = `<div class="kicker">Week ${w.n} · ${esc(w.dates)}</div><div class="card-title" style="margin-top:4px;">${esc(w.theme)} ${statusPill(sub)}</div>`;
+  const head = `<div class="kicker">Build ${w.n} · Week ${w.week} · ${esc(w.dates)}</div><div class="card-title" style="margin-top:4px;">${esc(w.theme)} ${statusPill(sub)}</div>`;
   if (me.isAdmin && !me.round) { $("sub-card").innerHTML = head + `<div class="muted small">Admin accounts don't submit builds. Use Admin > Review builds.</div>`; return; }
   if (sub && sub.status === "rejected") {
     $("sub-card").innerHTML = head + `<div class="small" style="margin-bottom:8px;"><b>${esc(sub.title)}</b></div>
@@ -864,7 +867,7 @@ function renderSubCard() {
     return;
   }
   if (!open && !sub) {
-    $("sub-card").innerHTML = head + `<div class="empty">${t < w.start ? `Week ${w.n} opens ${esc(fmtET(w.start, { weekday: "long", month: "short", day: "numeric" }))}. Read the guide to plan your build.` : "This week is closed. Jump back in with the current week."}</div>
+    $("sub-card").innerHTML = head + `<div class="empty">${t < w.start ? `Build ${w.n} opens ${esc(fmtET(w.start, { weekday: "long", month: "short", day: "numeric" }))}. Read the guide to plan your build.` : "This week is closed. Jump back in with the current week."}</div>
       ${t < w.start ? `<div style="text-align:center;"><button class="btn outline sm" data-nav="guides">Read the guide</button></div>` : ""}`;
     return;
   }
@@ -879,7 +882,7 @@ function renderSubCard() {
   subImage = (sub && sub.image) || "";
   const late = t >= w.end;
   $("sub-card").innerHTML = head + `
-    <div class="small muted" style="margin-bottom:14px;">Due ${esc(w.due)}, 11:59 PM ET.${late ? ` <b style="color:var(--danger);">Grace period: closes Tuesday at noon ET.</b>` : ""} ${sub ? "You can edit until the week closes." : ""}</div>
+    <div class="small muted" style="margin-bottom:14px;">Due ${esc(w.due)}, 11:59 PM ET.${late ? ` <b style="color:var(--danger);">Grace period: closes Friday at noon ET.</b>` : ""} ${sub ? "You can edit until the week closes." : ""}</div>
     <div class="field"><label for="sub-title">What did you build?</label><input class="input" id="sub-title" maxlength="120" placeholder="e.g. Gallery published → client delivery email" value="${esc(sub ? sub.title : "")}" /></div>
     <div class="field"><label for="sub-replaces">What does it replace?</label><textarea class="input" id="sub-replaces" maxlength="600" placeholder="1 to 2 lines. e.g. I used to email every client by hand when their gallery went live.">${esc(sub ? sub.replaces : "")}</textarea></div>
     <div class="field"><label for="sub-tool">Tool</label><input class="input" id="sub-tool" maxlength="80" list="tool-list" placeholder="Make, Zapier, MailerLite, custom GPT…" value="${esc(sub ? sub.tool || "" : "")}" />
@@ -890,7 +893,7 @@ function renderSubCard() {
       <div class="hint">Show the scenario, automation, or bot itself, not just the app's home screen.</div></div>
     <div class="field"><label for="sub-link">Screen recording link (optional)</label><input class="input" id="sub-link" type="url" maxlength="500" placeholder="Loom, Google Drive, or YouTube (unlisted)" value="${esc(sub ? sub.link || "" : "")}" />
       <div class="hint">You need a screenshot or a recording link. Both is best.</div></div>
-    <button class="btn block" id="sub-btn" data-action="submit-build">${sub ? "Save changes" : `Submit Week ${w.n} · +10`}</button>
+    <button class="btn block" id="sub-btn" data-action="submit-build">${sub ? "Save changes" : `Submit Build ${w.n} · +10`}</button>
     <details style="margin-top:14px;" class="small"><summary style="cursor:pointer;color:var(--accent-dim);font-weight:600;">What counts?</summary>
       <ul style="padding-left:18px;margin-top:6px;"><li>Something you created this week that runs or saves steps on its own</li><li>Not a tool you already had, a ChatGPT question, or last month's build</li></ul></details>`;
   $("sub-file").addEventListener("change", async (e) => {
@@ -917,7 +920,7 @@ async function submitBuild() {
       toast("Build updated.");
     } else {
       await setDoc(doc(db, "sprint_submissions", id), { uid: me.uid, name: me.name, week: w.n, ...body, status: "submitted", createdAt: serverTimestamp() });
-      toast(`Week ${w.n} submitted. +10 points`);
+      toast(`Build ${w.n} submitted. +10 points`);
       setTimeout(() => refreshMe().catch(() => {}), 2500);
     }
     await loadSubmit();
@@ -929,13 +932,13 @@ async function loadBuilds() {
   try {
     const snap = await getDocs(query(collection(db, "sprint_submissions"), where("week", "==", subWeek), limit(30)));
     const items = snap.docs.map((d) => d.data()).filter((s) => s.status !== "rejected").sort((a, b) => millis(b.createdAt) - millis(a.createdAt));
-    box.innerHTML = items.length ? `<div class="small muted" style="margin-bottom:8px;">Week ${subWeek}</div>` + items.map((s) => {
+    box.innerHTML = items.length ? `<div class="small muted" style="margin-bottom:8px;">Build ${subWeek}</div>` + items.map((s) => {
       const img = s.image && s.image.startsWith("data:image/") ? s.image : "";
       return `<div class="build"><div class="build-title">${esc(s.title)}</div><div class="small muted">${esc(s.name)}${s.tool ? " · " + esc(s.tool) : ""}</div>
         <div class="small" style="margin-top:6px;">Replaces: ${esc(s.replaces)}</div>
         ${safeUrl(s.link || "") ? `<a class="post-link" href="${esc(safeUrl(s.link))}" target="_blank" rel="noopener nofollow">Watch the recording</a>` : ""}
         ${img ? `<img src="${esc(img)}" alt="Proof" loading="lazy" data-zoom />` : ""}</div>`;
-    }).join("") : `<div class="empty">No Week ${subWeek} builds yet.</div>`;
+    }).join("") : `<div class="empty">No Build ${subWeek} submissions yet.</div>`;
   } catch (e) { box.innerHTML = `<div class="empty">Couldn't load builds.</div>`; }
 }
 
@@ -960,7 +963,7 @@ const GUIDES = [
 ];
 function renderGuides() {
   const ph = phase();
-  const cur = ph.kind === "week" ? ph.week.n : ph.kind === "pre" ? 1 : 0;
+  const curWeek = ph.kind === "week" ? ph.week.week : ph.kind === "pre" ? 1 : 0;
   $("guides-list").innerHTML = `
     <div class="card"><div class="card-title">What counts as a build</div>
       <div class="two-col">
@@ -976,16 +979,16 @@ function renderGuides() {
       </div>
       <div class="small muted" style="margin-top:8px;">Proof = a screenshot or short screen recording of the build + 1 to 2 lines on what it replaces.</div></div>`
     + GUIDES.map((g) => { const w = WEEKS[g.n - 1];
-      return `<div class="card guide" ${g.n === cur ? 'style="border-color:var(--accent);"' : ""}>
-        <div class="kicker">Week ${g.n} · ${esc(w.dates)}${w.pairs ? " · Pairs with " + w.pairs : ""}${g.n === cur ? " · This week" : ""}</div>
+      return `<div class="card guide" ${WEEKS[g.n - 1].week === curWeek ? 'style="border-color:var(--accent);"' : ""}>
+        <div class="kicker">Build ${g.n} · Week ${w.week} · ${esc(w.dates)}${w.pairs ? " · Pairs with " + w.pairs : ""}${WEEKS[g.n - 1].week === curWeek ? " · This week" : ""}</div>
         <h3>${esc(w.theme)}</h3><div class="small">${esc(g.goal)}</div>
-        <details ${g.n === cur ? "open" : ""}><summary>The plan, build ideas, and tools</summary>
+        <details ${WEEKS[g.n - 1].week === curWeek ? "open" : ""}><summary>The plan, build ideas, and tools</summary>
           <div style="font-weight:600;font-size:13px;margin-top:10px;">The plan</div><ul>${g.steps.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
           <div style="font-weight:600;font-size:13px;">Build ideas for photo and video businesses</div><ul>${g.ideas.map((s) => `<li>${esc(s)}</li>`).join("")}</ul>
           <div style="font-weight:600;font-size:13px;">Tools that fit</div><div class="small muted" style="margin:4px 0 6px;">${esc(g.tools)}</div>
           <div class="small muted">Due ${esc(w.due)}, 11:59 PM ET.</div>
         </details></div>`; }).join("")
-    + `<div class="card guide"><div class="kicker">Showcase · Dec 29 to 31</div><h3>Systems Showcase</h3>
+    + `<div class="card guide"><div class="kicker">Showcase · Jan 15 to 17</div><h3>Systems Showcase</h3>
         <div class="small">Post your best build in the feed with the Showcase tag. Show what it does and what it replaced, then steal good ideas from everyone else.</div></div>`;
 }
 
@@ -1002,7 +1005,7 @@ async function loadProfile() {
   try {
     const snap = await getDocs(query(collection(db, "sprint_points"), where("uid", "==", me.uid)));
     const rows = snap.docs.map((d) => d.data()).filter((r) => r.active).sort((a, b) => b.ts - a.ts);
-    box.innerHTML = rows.length ? `<table class="t"><tbody>${rows.map((r) => `<tr><td>${esc(r.action)}${r.week && r.kind === "proof" ? " · Week " + r.week : ""}</td><td class="muted">${esc(fmtET(r.ts, { month: "short", day: "numeric" }))}</td><td style="text-align:right;font-weight:700;color:var(--accent-dim);">+${r.pts}</td></tr>`).join("")}</tbody></table>`
+    box.innerHTML = rows.length ? `<table class="t"><tbody>${rows.map((r) => `<tr><td>${esc(r.action)}${r.week && r.kind === "proof" ? " · Build " + r.week : ""}</td><td class="muted">${esc(fmtET(r.ts, { month: "short", day: "numeric" }))}</td><td style="text-align:right;font-weight:700;color:var(--accent-dim);">+${r.pts}</td></tr>`).join("")}</tbody></table>`
       : `<div class="small muted">No points yet. Your first build is worth +10.</div>`;
   } catch (e) { box.innerHTML = `<div class="small muted">Couldn't load your points history.</div>`; }
 }
@@ -1051,17 +1054,17 @@ async function adminOverview(body) {
       <div class="stat"><div class="stat-val">${members.length}</div><div class="stat-lbl">Members</div></div>
       <div class="stat"><div class="stat-val">${pending}</div><div class="stat-lbl">To review</div></div>
       <div class="stat"><div class="stat-val">${members.filter((m) => m.finisher).length}</div><div class="stat-lbl">Finishers</div></div></div>
-    <div class="card"><div class="card-title">Builds per week</div><div class="weeks">${WEEKS.map((w, i) => `<div class="wk"><b>${perWeek[i]}</b><span>Week ${w.n}</span></div>`).join("")}</div>
+    <div class="card"><div class="card-title">Submissions per build</div><div class="weeks">${WEEKS.map((w, i) => `<div class="wk"><b>${perWeek[i]}</b><span>Build ${w.n}</span></div>`).join("")}</div>
       <div class="small muted" style="margin-top:10px;">${bonusCount} member${bonusCount === 1 ? "" : "s"} got the +15 cross-program bonus.</div></div>
     <div class="card"><div class="card-title">Post an announcement</div>
       <textarea class="input" id="ann-text" maxlength="2000" placeholder="Pinned to the top of the feed"></textarea>
       <button class="btn sm" style="margin-top:8px;" data-action="announce">Post and pin</button></div>
-    <div class="card"><div class="card-title">Preview a date</div><div class="small muted">Add <span class="mono">?asOf=2026-12-03</span> to the URL to see the dashboard as of that date. Only changes what you see; deadlines on the server stay real.</div></div>`;
+    <div class="card"><div class="card-title">Preview a date</div><div class="small muted">Add <span class="mono">?asOf=2027-01-03</span> to the URL to see the dashboard as of that date. Only changes what you see; deadlines on the server stay real.</div></div>`;
 }
 async function adminReview(body) {
   const snap = await getDocs(query(collection(db, "sprint_submissions"), where("week", "==", reviewWeek)));
   const items = snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => millis(a.createdAt) - millis(b.createdAt));
-  body.innerHTML = `<div class="week-tabs">${WEEKS.map((w) => `<button class="week-tab ${w.n === reviewWeek ? "active" : ""}" data-review-week="${w.n}">Week ${w.n}</button>`).join("")}</div>
+  body.innerHTML = `<div class="week-tabs">${WEEKS.map((w) => `<button class="week-tab ${w.n === reviewWeek ? "active" : ""}" data-review-week="${w.n}">Build ${w.n}</button>`).join("")}</div>
     <div class="small muted" style="margin-bottom:10px;">Builds earn +10 the moment they're submitted. Reject only the ones that don't meet the standard: that removes the points (and the finisher bonus if it applied). Approving is optional and just marks it reviewed.</div>`
     + (items.length ? items.map((s) => { const img = s.image && s.image.startsWith("data:image/") ? s.image : "";
       return `<div class="build"><div class="row" style="justify-content:space-between;"><div class="build-title">${esc(s.title)}</div>${statusPill(s)}</div>
@@ -1074,7 +1077,7 @@ async function adminReview(body) {
           <button class="btn sm" data-action="review" data-id="${esc(s.id)}" data-status="approved">Approve</button>
           <button class="btn danger sm" data-action="review" data-id="${esc(s.id)}" data-status="rejected">Reject</button>
           ${s.status !== "submitted" ? `<button class="btn ghost sm" data-action="review" data-id="${esc(s.id)}" data-status="submitted">Reset</button>` : ""}
-        </div></div>`; }).join("") : `<div class="empty">No Week ${reviewWeek} builds yet.</div>`);
+        </div></div>`; }).join("") : `<div class="empty">No Build ${reviewWeek} submissions yet.</div>`);
 }
 async function reviewSub(id, status) {
   const note = ($("note-" + id) || {}).value || "";
@@ -1140,13 +1143,13 @@ async function adminMembersTab(body) {
   const m = await getMembers();
   const progs = (b) => Object.entries(b).filter(([, v]) => v === "awarded" || v === "already").map(([k]) => k.toUpperCase()).join(", ");
   body.innerHTML = `<div class="row" style="margin-bottom:10px;"><button class="btn sm" data-action="export">Export CSV</button><span class="small muted">${m.length} members</span></div>
-    <div class="card scroll-x"><table class="t"><thead><tr><th>Name</th><th>Email</th><th>Pts</th><th>Weeks</th><th>Bonus</th><th>Joined</th></tr></thead><tbody>
+    <div class="card scroll-x"><table class="t"><thead><tr><th>Name</th><th>Email</th><th>Pts</th><th>Builds</th><th>Bonus</th><th>Joined</th></tr></thead><tbody>
     ${m.map((x) => `<tr><td><b>${esc(x.name)}</b><div class="muted">${esc(x.business || "")}</div></td><td>${esc(x.email)}</td><td>${x.points || 0}</td><td>${dotsHtml(x.weeksCompleted)}</td><td>${esc(progs(x.bonusResults))}</td><td class="muted">${x.addedAt ? esc(fmtET(x.addedAt, { month: "short", day: "numeric" })) : ""}</td></tr>`).join("")}
     </tbody></table></div>`;
 }
 function exportCsv() {
   const cell = (v) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-  const rows = [["Name", "Email", "Business", "Website", "Points", "Weeks built", "Finisher", "Bonus programs", "Joined"]]
+  const rows = [["Name", "Email", "Business", "Website", "Points", "Builds done", "Finisher", "Bonus programs", "Joined"]]
     .concat(adminMembers.map((x) => [x.name, x.email, x.business, x.website, x.points || 0, (x.weeksCompleted || []).join(" "), x.finisher ? "yes" : "",
       Object.entries(x.bonusResults).filter(([, v]) => v === "awarded" || v === "already").map(([k]) => k.toUpperCase()).join(" "), x.addedAt ? new Date(x.addedAt).toISOString().slice(0, 10) : ""]));
   const blob = new Blob([rows.map((r) => r.map(cell).join(",")).join("\n")], { type: "text/csv" });
