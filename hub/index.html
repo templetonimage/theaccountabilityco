@@ -75,6 +75,16 @@ td .email { color: var(--muted); font-size: 13px; }
 .nudge-card .info { flex: 1; min-width: 240px; font-size: 14px; }
 .nudge-card .pill { display: inline-block; font-size: 12px; font-weight: 700; padding: 2px 8px; border-radius: 999px; margin-left: 6px; }
 .pill.on { background: #e3f1e8; color: var(--ok); } .pill.off { background: var(--surface2); color: var(--muted); } .pill.paused { background: #fff4e0; color: var(--warn); }
+.att-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; margin-bottom: 28px; }
+.att-card .bar { margin-bottom: 12px; }
+.att-card select { padding: 9px 11px; border: 1px solid var(--border); border-radius: 8px; background: #fff; }
+.att-list { max-height: 460px; overflow-y: auto; }
+.att-list td:first-child { width: 36px; }
+.att-list input[type=checkbox] { width: 17px; height: 17px; }
+.chip.off { opacity: .45; }
+.chip .mark { font-weight: 700; color: var(--ok); }
+tr.changed td { background: #fff9ec; }
+.att-result { font-size: 14px; margin-top: 10px; }
 .empty { padding: 28px; text-align: center; color: var(--muted); }
 .toast { position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%); background: var(--black); color: #fff; padding: 10px 16px; border-radius: 8px; font-size: 14px; z-index: 10; }
 @media (max-width: 640px) { main { padding: 16px; } header { padding: 12px 16px; } header .who { display: none; } }
@@ -115,6 +125,31 @@ td .email { color: var(--muted); font-size: 13px; }
         <div id="nudge-info" style="color:var(--muted);margin-top:4px;">Loading…</div></div>
       <button class="btn ghost" id="nudge-pause">Pause</button>
       <button class="btn" id="nudge-toggle">Turn on</button>
+    </div>
+
+    <h2 style="font-size:18px;margin-bottom:10px;">Zoom attendance</h2>
+    <div class="att-card">
+      <div class="bar">
+        <select id="att-date" aria-label="Call date"><option value="">Loading calls…</option></select>
+        <div class="chips" id="att-sessions"></div>
+        <span class="sp" style="flex:1"></span>
+        <button class="btn ghost" id="att-reload">Refresh</button>
+      </div>
+      <div class="meta" style="font-size:13px;color:var(--muted);margin-bottom:10px;">Tick who attended. They get each program's own attendance points (+5) in every program they're in that had this call. Unticking takes the points back. A ✓ means already marked in that program.</div>
+      <div class="filters"><input id="att-q" type="search" placeholder="Search name or email" /></div>
+      <div class="count" id="att-count"></div>
+      <div class="table-wrap att-list">
+        <table>
+          <thead><tr><th></th><th>Member</th><th>Programs</th></tr></thead>
+          <tbody id="att-rows"><tr><td colspan="3" class="empty">Loading…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="bar" style="margin:12px 0 0;">
+        <div class="meta" id="att-changes">No changes yet.</div>
+        <button class="btn ghost" id="att-reset" disabled>Undo changes</button>
+        <button class="btn" id="att-apply" disabled>Apply</button>
+      </div>
+      <div class="att-result" id="att-result"></div>
     </div>
 
     <h2 style="font-size:18px;margin-bottom:10px;">Members</h2>
@@ -167,6 +202,7 @@ catch (e) { console.warn("App Check init failed", e); }
 const auth = getAuth(app);
 const db = getFirestore(app);
 const runStatusCheck = httpsCallable(getFunctions(app, "us-central1"), "runStatusCheck", { timeout: 300000 });
+const zoomAttendance = httpsCallable(getFunctions(app, "us-central1"), "zoomAttendance", { timeout: 180000 });
 
 const PROGRAMS = { smac: { label: "SMAC", c: "var(--smac)" }, wac: { label: "WAC", c: "var(--wac)" }, aac: { label: "AAC", c: "var(--aac)" }, sprint: { label: "Sprint", c: "var(--sprint)" } };
 const STATE_LABEL = { active: "On track", new: "New", warned: "Warned", bench: "14+ days" };
@@ -199,7 +235,7 @@ onAuthStateChanged(auth, async (user) => {
   if (user && user.email !== ADMIN_EMAIL) { await signOut(auth); $("auth-msg").textContent = "This account doesn't have hub access."; return; }
   $("auth").classList.toggle("hidden", !!user);
   $("app").classList.toggle("hidden", !user);
-  if (user) { $("who").textContent = user.email; loadAll(); }
+  if (user) { $("who").textContent = user.email; loadAll().then(() => loadAttendance()); }
 });
 
 // ── Data ──
@@ -308,6 +344,122 @@ $("nudge-pause").addEventListener("click", () => saveNudges({ nudgesPaused: sett
 // A simple in-page confirm (native dialogs are blocked by some browsers' settings).
 function confirmBox(msg) { return window.confirm(msg); }
 
+// ── Zoom attendance ──
+const att = { date: null, sessions: {}, marked: {}, desired: new Map(), busy: false };
+const fmtCall = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", timeZone: "UTC" });
+
+async function loadAttendance(date) {
+  $("att-rows").innerHTML = `<tr><td colspan="3" class="empty">Loading attendance…</td></tr>`;
+  $("att-result").textContent = "";
+  try {
+    const { data } = await zoomAttendance({ action: "load", date: date || null });
+    att.date = data.date; att.sessions = data.sessions || {}; att.desired = new Map();
+    att.marked = Object.fromEntries(Object.entries(data.attended || {}).map(([k, v]) => [k, new Set(v)]));
+    $("att-date").innerHTML = data.dates.length
+      ? data.dates.map((d) => `<option value="${esc(d)}"${d === data.date ? " selected" : ""}>${esc(fmtCall(d))}</option>`).join("")
+      : `<option value="">No calls yet</option>`;
+    $("att-sessions").innerHTML = Object.entries(PROGRAMS).map(([k, P]) =>
+      `<span class="chip${att.sessions[k] ? "" : " off"}" style="--c:${P.c}" title="${att.sessions[k] ? "Call on this date" : "No call on this date"}">${esc(P.label)}${att.sessions[k] ? "" : " · no call"}</span>`).join("");
+    const errs = Object.keys(data.errors || {});
+    if (errs.length) $("att-result").innerHTML = `<div class="notice bad">Couldn't read: ${esc(errs.join(", "))}.</div>`;
+    renderAttendance();
+  } catch (err) {
+    console.error(err);
+    $("att-rows").innerHTML = `<tr><td colspan="3" class="empty">Couldn't load attendance (${esc(err.message || err.code)}).</td></tr>`;
+  }
+}
+
+// For one person: their programs that had this call, and how many already have them marked.
+function attInfo(p) {
+  const progs = Object.keys(p.programs).filter((k) => PROGRAMS[k]);
+  const live = progs.filter((k) => att.sessions[k]);
+  const marked = live.filter((k) => att.marked[k] && att.marked[k].has(p.email));
+  const initial = !live.length ? "na" : !marked.length ? "none" : marked.length === live.length ? "all" : "some";
+  return { progs, live, marked, initial };
+}
+
+function attChanges() {
+  const add = [], remove = [];
+  for (const p of people) {
+    if (!att.desired.has(p.email)) continue;
+    const want = att.desired.get(p.email), { initial } = attInfo(p);
+    if (want && initial !== "all") add.push(p.email);
+    if (!want && initial !== "none" && initial !== "na") remove.push(p.email);
+  }
+  return { add, remove };
+}
+
+function renderAttendance() {
+  if (!att.date) { $("att-rows").innerHTML = `<tr><td colspan="3" class="empty">No Accountability Zooms found yet.</td></tr>`; $("att-count").textContent = ""; updateAttBar(); return; }
+  const q = $("att-q").value.trim().toLowerCase();
+  const list = people.filter((p) => !q || `${p.name} ${p.email}`.toLowerCase().includes(q))
+    .sort((a, b) => (a.name || a.email).localeCompare(b.name || b.email));
+  const markedCount = people.filter((p) => attInfo(p).initial === "all" || attInfo(p).initial === "some").length;
+  $("att-count").textContent = `${list.length} of ${people.length} people · ${markedCount} marked for ${fmtCall(att.date)}`;
+  $("att-rows").innerHTML = list.length ? list.map((p) => {
+    const { progs, live, marked, initial } = attInfo(p);
+    const want = att.desired.has(p.email) ? att.desired.get(p.email) : null;
+    const checked = want === null ? initial === "all" : want;
+    const changed = want !== null && ((want && initial !== "all") || (!want && initial !== "none"));
+    const chips = progs.map((k) => {
+      const P = PROGRAMS[k], on = live.includes(k), isMarked = marked.includes(k);
+      return `<span class="chip${on ? "" : " off"}" style="--c:${P.c}" title="${on ? (isMarked ? "Marked attended" : "Not marked") : "No call in this program on this date"}">${esc(P.label)}${isMarked ? ' <span class="mark">✓</span>' : ""}</span>`;
+    }).join("");
+    return `<tr class="${changed ? "changed" : ""}"><td><input type="checkbox" data-email="${esc(p.email)}" ${checked ? "checked" : ""} ${initial === "na" ? "disabled" : ""} data-some="${want === null && initial === "some" ? 1 : 0}" aria-label="Attended: ${esc(p.name || p.email)}" /></td>
+      <td><b>${esc(p.name || "(no name)")}</b><div class="email">${esc(p.email)}</div></td>
+      <td><div class="chips">${chips}</div></td></tr>`;
+  }).join("") : `<tr><td colspan="3" class="empty">${people.length ? "No one matches." : "No members yet. Run a check."}</td></tr>`;
+  $("att-rows").querySelectorAll('input[data-some="1"]').forEach((cb) => { cb.indeterminate = true; });
+  updateAttBar();
+}
+
+function updateAttBar() {
+  const { add, remove } = attChanges();
+  const parts = [];
+  if (add.length) parts.push(`${add.length} to mark attended`);
+  if (remove.length) parts.push(`${remove.length} to unmark`);
+  $("att-changes").textContent = parts.length ? parts.join(" · ") : "No changes yet.";
+  $("att-apply").disabled = att.busy || !parts.length;
+  $("att-reset").disabled = att.busy || !att.desired.size;
+}
+
+$("att-rows").addEventListener("change", (e) => {
+  const cb = e.target.closest("input[data-email]"); if (!cb) return;
+  att.desired.set(cb.dataset.email, cb.checked);
+  renderAttendance();
+});
+$("att-q").addEventListener("input", renderAttendance);
+$("att-date").addEventListener("change", () => {
+  if (att.desired.size && !confirmBox("Switch dates? Your unapplied changes will be cleared.")) { $("att-date").value = att.date; return; }
+  loadAttendance($("att-date").value);
+});
+$("att-reload").addEventListener("click", () => loadAttendance(att.date));
+$("att-reset").addEventListener("click", () => { att.desired = new Map(); renderAttendance(); });
+
+$("att-apply").addEventListener("click", async () => {
+  const { add, remove } = attChanges();
+  if (!add.length && !remove.length) return;
+  if (remove.length && !confirmBox(`Unmark ${remove.length} ${remove.length === 1 ? "person" : "people"} for ${fmtCall(att.date)}? This takes back their attendance points in each program.`)) return;
+  att.busy = true; updateAttBar(); $("att-apply").textContent = "Applying…";
+  try {
+    const { data } = await zoomAttendance({ action: "apply", date: att.date, add, remove });
+    const s = data.summary;
+    const bits = [`${s.applied} marked`, `${s.removed} unmarked`];
+    if (s.already) bits.push(`${s.already} were already marked`);
+    if (s.notMarked) bits.push(`${s.notMarked} weren't marked`);
+    let html = `<b>Done for ${esc(fmtCall(data.date))}:</b> ${bits.join(", ")} (counted per program).`;
+    if (data.noSession.length) html += ` No call that day in ${esc(data.noSession.map((k) => PROGRAMS[k].label).join(", "))}, so nothing changed there.`;
+    const bad = data.results.filter((r) => r.result === "error" || r.result === "conflict");
+    if (bad.length) html += `<div class="notice bad" style="margin-top:8px;">Not applied: ${bad.map((r) => `${esc(r.email || "?")} in ${esc(PROGRAMS[r.program].label)}${r.result === "conflict" ? " (two registry records share this login)" : ""}`).join("; ")}. Try again or check that platform's admin.</div>`;
+    toast("Attendance saved.");
+    await loadAttendance(data.date);
+    $("att-result").innerHTML = html;
+  } catch (err) {
+    console.error(err);
+    $("att-result").innerHTML = `<div class="notice bad">Couldn't apply: ${esc(err.message || err.code)}</div>`;
+  } finally { att.busy = false; $("att-apply").textContent = "Apply"; updateAttBar(); }
+});
+
 // ── Run now ──
 $("run-btn").addEventListener("click", async () => {
   const btn = $("run-btn"); btn.disabled = true; btn.textContent = "Running…";
@@ -316,6 +468,7 @@ $("run-btn").addEventListener("click", async () => {
     const errs = Object.keys(res.data.errors || {});
     toast(errs.length ? `Done, with errors: ${errs.join(", ")}` : `Done: ${res.data.people} people checked${res.data.emailed ? ", report emailed" : ""}.`);
     await loadAll();
+    renderAttendance();
   } catch (err) {
     console.error(err);
     toast(`Check failed: ${err.message || err.code}`);
